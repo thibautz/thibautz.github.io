@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Nettoyage des courts – inscriptions</title>
+<meta name="description" content="Planning d’inscription pour le nettoyage des courts de tennis intérieurs en résine, chaque semaine. Chaque membre choisit le jour qui lui convient et s’inscrit avec son nom. Le responsable peut marquer les semaines de vacances. Ressemble à une feuille d’inscription ou un Doodle.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--text:#1d2a22;--muted:#6a766e;--accent:#2f7d4f;--accent-t:#fff;--line:#e2e0d8;--full:#b4532a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14201a;--card:#1d2c24;--text:#eef2ee;--muted:#9bab9f;--accent:#5fbf86;--accent-t:#0f1d15;--line:#2d4036;--full:#e08a5e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14201a;--card:#1d2c24;--text:#eef2ee;--muted:#9bab9f;--accent:#5fbf86;--accent-t:#0f1d15;--line:#2d4036;--full:#e08a5e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:14px}
+.name{display:flex;gap:8px;margin-bottom:18px}
+input{flex:1;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
+.slot{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.slot.skip{opacity:.55}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.date{font-weight:600;text-transform:capitalize}
+.count{font-size:13px;color:var(--muted)}
+.count.full{color:var(--full);font-weight:600}
+.days{display:flex;gap:6px;margin-top:10px}
+.day{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 2px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;cursor:pointer}
+.day small{font-size:12px;color:var(--muted)}
+.day.on{background:var(--accent);color:var(--accent-t);border-color:var(--accent)}
+.day.on small{color:var(--accent-t)}
+.day:disabled{opacity:.4;cursor:default}
+.timerow{margin-top:10px;font-size:14px;color:var(--muted)}
+.timerow input{flex:none;padding:6px 8px;margin-left:6px}
+.people{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:14px}
+.chip button{all:unset;cursor:pointer;margin-left:6px;color:var(--muted)}
+button.main{margin-top:10px;width:100%;padding:11px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-t);font:inherit;font-weight:600;cursor:pointer}
+button.main:disabled{opacity:.4;cursor:default}
+button.ghost{all:unset;cursor:pointer;color:var(--muted);font-size:13px;text-decoration:underline;margin-top:8px;display:inline-block}
+#msg{color:var(--muted);font-size:14px;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>🎾 Nettoyage des courts</h1>
+<p class="sub">Nettoyage des courts intérieurs en résine, chaque semaine.</p>
+<div class="name"><input id="nm" placeholder="Votre nom" maxlength="40" autocomplete="name"></div>
+<p class="sub" style="margin-top:-8px">Entrez votre nom, puis dans la semaine voulue indiquez l’heure (facultatif, elle peut changer d’une semaine à l’autre) et appuyez sur le ou les jours.</p>
+<div id="bar"></div><div id="msg"></div>
+<div id="list"></div>
+<p class="sub"><button class="ghost" id="adm" style="margin:0">Mode responsable</button></p>
+</main>
+<script>
+(function(){
+var START=new Date(2026,11,7), COUNT=30, DAYS=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+var cycles=[];
+for(var i=0;i<COUNT;i++){var d=new Date(START);d.setDate(d.getDate()+7*i);cycles.push(d)}
+function key(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function addDays(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x}
+function fmt(d){return d.toLocaleDateString("fr-FR",{day:"numeric",month:"long"})}
+function hh(t){return t?t.replace(":","h"):""}
+var nm=document.getElementById("nm"),list=document.getElementById("list"),msg=document.getElementById("msg"),adm=document.getElementById("adm"),bar=document.getElementById("bar");
+try{nm.value=localStorage.getItem("nm")||""}catch(e){}
+nm.addEventListener("input",function(){try{localStorage.setItem("nm",nm.value)}catch(e){}render()});
+var times={},today=new Date();today.setHours(0,0,0,0);
+var data={signups:[],skipped:[]},admin=false,handle=null,hasFS=!!window.showOpenFilePicker;
+
+/* ---------- sauvegarde ---------- */
+function clean(j){j=j||{};return{signups:Array.isArray(j.signups)?j.signups:[],skipped:Array.isArray(j.skipped)?j.skipped:[]}}
+function idb(){return new Promise(function(res,rej){var r=indexedDB.open("planning-courts",1);r.onupgradeneeded=function(){r.result.createObjectStore("h")};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
+function idbSet(v){return idb().then(function(db){return new Promise(function(res){var t=db.transaction("h","readwrite");t.objectStore("h").put(v,"file");t.oncomplete=res;t.onerror=res})}).catch(function(){})}
+function idbGet(){return idb().then(function(db){return new Promise(function(res){var q=db.transaction("h").objectStore("h").get("file");q.onsuccess=function(){res(q.result)};q.onerror=function(){res(null)}})}).catch(function(){return null})}
+function setStatus(t,ok){msg.textContent=t;msg.style.color=ok?"var(--accent)":"var(--muted)"}
+function persist(){
+  try{localStorage.setItem("planning-data",JSON.stringify(data))}catch(e){}
+  if(handle){
+    handle.createWritable().then(function(w){return w.write(JSON.stringify(data,null,1)).then(function(){return w.close()})})
+      .then(function(){setStatus("✓ Enregistré dans "+handle.name+" ("+new Date().toLocaleTimeString("fr-FR")+")",true)})
+      .catch(function(){setStatus("⚠ Impossible d’écrire dans le fichier : cliquez « Reconnecter le fichier ».",false);drawBar()});
+  }
+}
+function change(fn){fn();persist();render()}
+function readHandle(h){return h.getFile().then(function(f){return f.text()}).then(function(t){data=t.trim()?clean(JSON.parse(t)):clean();})}
+function openFile(){
+  window.showOpenFilePicker({types:[{description:"Données",accept:{"application/json":[".json"]}}]}).then(function(hs){
+    handle=hs[0];return handle.requestPermission({mode:"readwrite"}).then(function(){return readHandle(handle)})
+  }).then(function(){idbSet(handle);persist();drawBar();render()}).catch(function(e){if(e&&e.name!=="AbortError")setStatus("Fichier illisible : "+e.message,false)});
+}
+function createFile(){
+  window.showSaveFilePicker({suggestedName:"donnees.json",types:[{description:"Données",accept:{"application/json":[".json"]}}]}).then(function(h){
+    handle=h;idbSet(h);persist();drawBar()}).catch(function(e){if(e&&e.name!=="AbortError")setStatus("Erreur : "+e.message,false)});
+}
+function reconnect(){
+  handle.requestPermission({mode:"readwrite"}).then(function(p){
+    if(p!=="granted")throw new Error("autorisation refusée");
+    return readHandle(handle)}).then(function(){persist();drawBar();render()}).catch(function(e){setStatus("Reconnexion impossible : "+e.message,false)});
+}
+function exportJson(){
+  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}));
+  a.download="donnees.json";document.body.appendChild(a);a.click();a.remove();
+}
+function importJson(f){f.text().then(function(t){data=clean(JSON.parse(t));persist();render();setStatus("Fichier importé.",true)}).catch(function(){setStatus("Fichier illisible.",false)})}
+function btn(txt,fn){var b=document.createElement("button");b.className="main";b.style.marginTop="6px";b.textContent=txt;b.onclick=fn;return b}
+var needReconnect=false;
+function drawBar(){
+  bar.textContent="";
+  if(hasFS){
+    if(handle&&needReconnect)bar.appendChild(btn("🔌 Reconnecter le fichier "+handle.name,function(){needReconnect=false;reconnect()}));
+    else if(!handle){
+      bar.appendChild(btn("📂 Ouvrir mon fichier donnees.json",openFile));
+      bar.appendChild(btn("🆕 Créer le fichier de données (première fois)",createFile));
+    }
+  }else{
+    var p=document.createElement("p");p.className="sub";p.textContent="Ce navigateur ne peut pas écrire dans un fichier tout seul : utilisez Chrome ou Edge, ou sauvegardez à la main :";bar.appendChild(p);
+  }
+  var row=document.createElement("div");
+  var e=document.createElement("button");e.className="ghost";e.textContent="Exporter un fichier de secours";e.onclick=exportJson;
+  var l=document.createElement("label");l.className="ghost";l.style.marginLeft="12px";l.textContent="Importer un fichier";
+  var inp=document.createElement("input");inp.type="file";inp.accept=".json";inp.hidden=true;inp.onchange=function(){if(inp.files[0])importJson(inp.files[0])};l.appendChild(inp);
+  row.appendChild(e);row.appendChild(l);bar.appendChild(row);
+}
+adm.addEventListener("click",function(){admin=!admin;adm.textContent=admin?"Quitter le mode responsable":"Mode responsable";render()});
+
+/* ---------- page ---------- */
+function render(){
+  list.textContent="";
+  var name=nm.value.trim(),lname=name.toLowerCase();
+  cycles.forEach(function(c){
+    var ck=key(c),skip=data.skipped.indexOf(ck)>-1;
+    var keys=[0,1,2,3,4,5,6].map(function(n){return key(addDays(c,n))});
+    var ppl=data.signups.filter(function(s){return keys.indexOf(s.slot)>-1});
+    var mine=ppl.filter(function(s){return lname&&s.name.toLowerCase()===lname});
+    var el=document.createElement("div");el.className="slot"+(skip?" skip":"");
+    var top=document.createElement("div");top.className="top";
+    var t=document.createElement("span");t.className="date";t.textContent="Semaine du "+fmt(c);
+    var cn=document.createElement("span");cn.className="count";
+    cn.textContent=skip?"Vacances – pas de nettoyage":(ppl.length?"✓ Assuré ("+ppl.length+")":"Personne encore");
+    top.appendChild(t);top.appendChild(cn);el.appendChild(top);
+    if(!skip){
+      var row=document.createElement("div");row.className="days";
+      keys.forEach(function(k,n){
+        var d=addDays(c,n);
+        var here=ppl.filter(function(s){return s.slot===k});
+        var isMine=mine.some(function(s){return s.slot===k});
+        var b=document.createElement("button");b.className="day"+(isMine?" on":"");
+        var l=document.createElement("b");l.textContent=DAYS[n];
+        var m=document.createElement("small");m.textContent=d.getDate()+"/"+(d.getMonth()+1);
+        var q=document.createElement("small");q.textContent=here.length?here.length+" 👤":" ";
+        b.appendChild(l);b.appendChild(m);b.appendChild(q);
+        b.disabled=(!isMine&&!name)||(!isMine&&d<today);
+        b.onclick=function(){change(function(){
+          var id=k+"_"+lname;
+          if(isMine)data.signups=data.signups.filter(function(s){return s.id!==id});
+          else data.signups.push({id:id,slot:k,name:name,time:times[ck]||""});
+        })};
+        row.appendChild(b);
+      });
+      var tr=document.createElement("div");tr.className="timerow";
+      var tl=document.createElement("label");tl.textContent="Heure : ";
+      var ti=document.createElement("input");ti.type="time";
+      if(times[ck]===undefined&&mine.length)times[ck]=mine[0].time||"";
+      ti.value=times[ck]||"";
+      ti.addEventListener("change",function(){
+        times[ck]=ti.value;
+        if(mine.length){mine.forEach(function(s){s.time=ti.value});persist()}
+      });
+      tl.appendChild(ti);tr.appendChild(tl);el.appendChild(tr);el.appendChild(row);
+    }
+    if(ppl.length){
+      var pp=document.createElement("div");pp.className="people";
+      ppl.forEach(function(s){
+        var di=keys.indexOf(s.slot);
+        var ch=document.createElement("span");ch.className="chip";
+        ch.textContent=s.name+" · "+DAYS[di]+(s.time?" · "+hh(s.time):"");
+        if(admin||s.name.toLowerCase()===lname){var x=document.createElement("button");x.textContent="×";x.title="Retirer";
+          x.onclick=function(){change(function(){data.signups=data.signups.filter(function(z){return z.id!==s.id})})};ch.appendChild(x)}
+        pp.appendChild(ch)});
+      el.appendChild(pp);
+    }
+    if(admin){
+      var g=document.createElement("button");g.className="ghost";
+      g.textContent=skip?"Réactiver cette semaine":"Marquer comme vacances / annulée";
+      g.onclick=function(){change(function(){
+        data.skipped=data.skipped.filter(function(x){return x!==ck});if(!skip)data.skipped.push(ck)})};
+      el.appendChild(g);
+    }
+    list.appendChild(el);
+  });
+}
+
+/* ---------- démarrage ---------- */
+try{var ls=localStorage.getItem("planning-data");if(ls)data=clean(JSON.parse(ls))}catch(e){}
+drawBar();render();
+if(hasFS){
+  idbGet().then(function(h){
+    if(!h)return;handle=h;
+    return h.queryPermission({mode:"readwrite"}).then(function(p){
+      if(p==="granted")return readHandle(h).then(function(){setStatus("✓ Données chargées depuis "+h.name,true)});
+      needReconnect=true;setStatus("Fichier "+h.name+" trouvé : cliquez sur « Reconnecter » (1 clic) pour le recharger.",false)
+    });
+  }).then(function(){drawBar();render()}).catch(function(){handle=null;drawBar()});
+}
+})();
+</script>
+</body>
+</html>
